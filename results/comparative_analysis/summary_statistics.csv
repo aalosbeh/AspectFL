@@ -1,0 +1,5 @@
+Domain,Configuration,Final_Accuracy,Final_F1_Score,FAIR_Compliance,Total_Security_Issues,Total_Policy_Issues,Final_AUC,Final_Precision,Final_Recall
+Healthcare,With Aspects,0.93,0.91,0.92,18.0,14.0,,,
+Healthcare,Without Aspects,0.87,0.85,,,,,,
+Financial,With Aspects,,0.93,0.95,28.0,22.0,0.96,0.94,0.93
+Financial,Without Aspects,,0.88,,,,0.91,0.89,0.87
