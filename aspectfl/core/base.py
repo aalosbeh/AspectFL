@@ -8,6 +8,7 @@ the base classes for federated learning, aspect weaving, and the semantic join p
 import abc
 import logging
 import uuid
+import fnmatch
 from typing import Dict, List, Any, Tuple, Optional, Union, Callable
 
 import numpy as np
@@ -34,13 +35,18 @@ class JoinPoint:
         metadata (Dict[str, Any]): Additional metadata associated with the join point
         id (str): Unique identifier for the join point
     """
+    phase: str
+    event: str
+    context: Dict[str, Any]
+    metadata: Dict[str, Any]
+    id: str
     
     def __init__(
         self, 
         phase: str, 
         event: str, 
-        context: Dict[str, Any] = None, 
-        metadata: Dict[str, Any] = None
+        context: Optional[Dict[str, Any]] = None,
+        metadata: Optional[Dict[str, Any]] = None
     ):
         """
         Initialize a new join point.
@@ -84,13 +90,17 @@ class Pointcut:
         context_conditions (Dict[str, Any]): Conditions on the context
         metadata_conditions (Dict[str, Any]): Conditions on the metadata
     """
+    phase_pattern: str
+    event_pattern: str
+    context_conditions: Dict[str, Any]
+    metadata_conditions: Dict[str, Any]
     
     def __init__(
         self, 
         phase_pattern: str = "*", 
         event_pattern: str = "*", 
-        context_conditions: Dict[str, Any] = None, 
-        metadata_conditions: Dict[str, Any] = None
+        context_conditions: Optional[Dict[str, Any]] = None,
+        metadata_conditions: Optional[Dict[str, Any]] = None
     ):
         """
         Initialize a new pointcut.
@@ -108,7 +118,7 @@ class Pointcut:
     
     def matches(self, join_point: JoinPoint) -> bool:
         """
-        Check if the given join point matches this pointcut.
+        Check if the given join point matches this pointcut using fnmatch for robust pattern matching.
         
         Args:
             join_point: The join point to check
@@ -116,24 +126,28 @@ class Pointcut:
         Returns:
             bool: True if the join point matches the pointcut, False otherwise
         """
-        # Check phase and event patterns (support simple wildcards)
-        if self.phase_pattern != "*" and self.phase_pattern != join_point.phase:
-            return False
-        
-        if self.event_pattern != "*" and self.event_pattern != join_point.event:
-            return False
-        
-        # Check context conditions
-        for key, value in self.context_conditions.items():
-            if key not in join_point.context or join_point.context[key] != value:
+        try:
+            # Check phase and event patterns with fnmatch
+            if not fnmatch.fnmatch(join_point.phase, self.phase_pattern):
                 return False
-        
-        # Check metadata conditions
-        for key, value in self.metadata_conditions.items():
-            if key not in join_point.metadata or join_point.metadata[key] != value:
+
+            if not fnmatch.fnmatch(join_point.event, self.event_pattern):
                 return False
-        
-        return True
+
+            # Check context conditions
+            for key, value in self.context_conditions.items():
+                if key not in join_point.context or join_point.context[key] != value:
+                    return False
+
+            # Check metadata conditions
+            for key, value in self.metadata_conditions.items():
+                if key not in join_point.metadata or join_point.metadata[key] != value:
+                    return False
+
+            return True
+        except Exception as e:
+            logger.error(f"Error matching pointcut: {e}")
+            return False
 
 
 class Advice(abc.ABC):
@@ -142,8 +156,10 @@ class Advice(abc.ABC):
     
     Advice represents the action to be taken when an aspect is woven at a join point.
     """
+    name: str
+    priority: int
     
-    def __init__(self, name: str = None, priority: int = 0):
+    def __init__(self, name: Optional[str] = None, priority: int = 0):
         """
         Initialize a new advice.
         
@@ -166,7 +182,7 @@ class Advice(abc.ABC):
         Returns:
             Dict[str, Any]: The potentially modified context
         """
-        pass
+        raise NotImplementedError
 
 
 class Aspect:
@@ -181,8 +197,12 @@ class Aspect:
         name (str): Name of the aspect
         enabled (bool): Whether the aspect is enabled
     """
+    pointcut: Pointcut
+    advice: Advice
+    name: str
+    enabled: bool
     
-    def __init__(self, pointcut: Pointcut, advice: Advice, name: str = None, enabled: bool = True):
+    def __init__(self, pointcut: Pointcut, advice: Advice, name: Optional[str] = None, enabled: bool = True):
         """
         Initialize a new aspect.
         
@@ -220,8 +240,14 @@ class Aspect:
         Returns:
             Dict[str, Any]: The potentially modified context
         """
-        logger.debug(f"Applying aspect {self.name} at {join_point}")
-        return self.advice.apply(join_point, context)
+        try:
+            logger.debug(f"Applying aspect {self.name} at {join_point}")
+            return self.advice.apply(join_point, context)
+        except Exception as e:
+            logger.error(f"Error applying aspect {self.name} at {join_point}: {e}")
+            # Depending on the desired behavior, you might want to re-raise the exception
+            # or return the context unchanged. For now, we return the context unchanged.
+            return context
 
 
 class AspectWeaver:
@@ -233,6 +259,7 @@ class AspectWeaver:
     Attributes:
         aspects (List[Aspect]): The registered aspects
     """
+    aspects: List[Aspect]
     
     def __init__(self):
         """Initialize a new aspect weaver with an empty aspect registry."""
@@ -314,14 +341,19 @@ class FederatedNode:
         model (Any): The local model for this node
         metadata (Dict[str, Any]): Additional metadata for this node
     """
+    node_id: str
+    weaver: AspectWeaver
+    data: Any
+    model: Any
+    metadata: Dict[str, Any]
     
     def __init__(
         self, 
-        node_id: str = None, 
-        weaver: AspectWeaver = None, 
+        node_id: Optional[str] = None,
+        weaver: Optional[AspectWeaver] = None,
         data: Any = None, 
         model: Any = None, 
-        metadata: Dict[str, Any] = None
+        metadata: Optional[Dict[str, Any]] = None
     ):
         """
         Initialize a new federated node.
@@ -439,8 +471,10 @@ class FederatedAggregator:
         weaver (AspectWeaver): The aspect weaver for the aggregator
         metadata (Dict[str, Any]): Additional metadata for the aggregator
     """
+    weaver: AspectWeaver
+    metadata: Dict[str, Any]
     
-    def __init__(self, weaver: AspectWeaver = None, metadata: Dict[str, Any] = None):
+    def __init__(self, weaver: Optional[AspectWeaver] = None, metadata: Optional[Dict[str, Any]] = None):
         """
         Initialize a new federated aggregator.
         
@@ -564,18 +598,24 @@ class FederatedLearningCoordinator:
         aggregator (FederatedAggregator): The model aggregator
         global_model (Any): The current global model
         global_metadata (Dict[str, Any]): Metadata for the global model
-        weaver (AspectWeaver): The aspect weaver for the coordinator
+        weaver (AspectWeover): The aspect weaver for the coordinator
         config (Dict[str, Any]): Configuration for the federated learning process
     """
+    nodes: List[FederatedNode]
+    aggregator: FederatedAggregator
+    global_model: Any
+    global_metadata: Dict[str, Any]
+    weaver: AspectWeaver
+    config: Dict[str, Any]
     
     def __init__(
         self, 
-        nodes: List[FederatedNode] = None, 
-        aggregator: FederatedAggregator = None, 
+        nodes: Optional[List[FederatedNode]] = None,
+        aggregator: Optional[FederatedAggregator] = None,
         global_model: Any = None, 
-        global_metadata: Dict[str, Any] = None, 
-        weaver: AspectWeaver = None, 
-        config: Dict[str, Any] = None
+        global_metadata: Optional[Dict[str, Any]] = None,
+        weaver: Optional[AspectWeaver] = None,
+        config: Optional[Dict[str, Any]] = None
     ):
         """
         Initialize a new federated learning coordinator.
